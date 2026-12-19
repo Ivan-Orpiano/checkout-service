@@ -1,0 +1,55 @@
+name: accart-checkout
+
+services:
+  checkout-mysql:
+    image: mysql:8
+    environment:
+      MYSQL_DATABASE: checkout_db
+      MYSQL_USER: ${MYSQL_USER:-checkout}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-13307}:3306"
+    volumes:
+      - checkout-data:/var/lib/mysql
+    networks:
+      - database
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$${MYSQL_PASSWORD}" mysql --protocol=TCP -h 127.0.0.1
+          -u "$${MYSQL_USER}" -D "$${MYSQL_DATABASE}" -e 'SELECT 1'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  checkout-service:
+    build: .
+    depends_on:
+      checkout-mysql:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: ${SERVER_PORT:-8082}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+      DB_URL: ${CHECKOUT_DB_URL:-jdbc:mysql://checkout-mysql:3306/checkout_db?connectionTimeZone=UTC&sslMode=REQUIRED}
+      DB_USERNAME: ${MYSQL_USER:-checkout}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-}
+      CHECKOUT_CURRENCY: ${CHECKOUT_CURRENCY:-PHP}
+      CHECKOUT_SHIPPING_FEE: ${CHECKOUT_SHIPPING_FEE:-50.00}
+      SPRING_APPLICATION_JSON:
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-8082}:${SERVER_PORT:-8082}"
+    networks:
+      - database
+      - services
+
+volumes:
+  checkout-data:
+
+networks:
+  database: {}
+  services:
+    name: ${CHECKOUT_NETWORK:-accart-checkout-net}
+    external: ${CHECKOUT_NETWORK_EXTERNAL:-false}
